@@ -430,6 +430,9 @@ struct LayerStackFlags {
       uint32_t only_video_updating : 1;  //!< This flag indicates only video layers are updating
 
       uint32_t fod_pressed_present : 1;
+
+      uint32_t fod_mask : 2;  //!< UDFPS (on-screen fingerprint) mask, derived by the client
+                              //!< from the complete layer set: 0x1 dim layer, 0x2 pressed icon.
     };
 
     uint32_t flags = 0;               //!< For initialization purpose only.

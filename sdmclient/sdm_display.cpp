@@ -58,6 +58,18 @@
 #include "sdm_display_resolution_extn.h"
 #include "sdm_factory.h"
 
+#ifdef OPLUS_FINGERPRINT_MASK
+// SurfaceFlinger hands the HWC layers the name of their gralloc buffer ("NAME" metadata),
+// e.g. "VRI[UdfpsControllerOverlay]#15(BLAST Consumer)15" for the UDFPS prompt window and
+// "SurfaceView[UdfpsControllerOverlay]#16(BLAST Consumer)16" for the pressed icon. Match the
+// part that is common to both so the detection does not depend on which of the two layers is
+// present, nor on how the client decided to compose it.
+#define OPLUS_UDFPS_NAME "UdfpsControllerOverlay"
+#define OPLUS_UDFPS_DIM_NAME "Dim Layer for UDFPS"
+#define OPLUS_UDFPS_DIM_LAYER_BIT 0x1
+#define OPLUS_UDFPS_PRESSED_LAYER_BIT 0x2
+#endif
+
 #ifdef QTI_BSP
 #include <hardware/display_defs.h>
 #endif
@@ -1019,8 +1031,34 @@ void SDMDisplay::BuildLayerStack() {
     layer->layer_id = sdm_layer->GetId();
     layer->layer_name = sdm_layer->GetName();
     layer->geometry_changes = sdm_layer->GetGeometryChanges();
+#ifdef OPLUS_FINGERPRINT_MASK
+    // Derive the UDFPS mask from the complete layer set. HWLayersInfo::hw_layers (which
+    // HWDeviceDRM used to scan) only holds the layers SDM managed to program on the hardware,
+    // so a UDFPS layer that the client composed on the GPU silently dropped out of the
+    // fingerprint detection and the panel never entered HBM/LHBM.
+    if (!layer->visible_regions.empty()) {
+      if (layer->layer_name.find(OPLUS_UDFPS_DIM_NAME) != std::string::npos) {
+        layer_stack_.flags.fod_mask |= OPLUS_UDFPS_DIM_LAYER_BIT;
+      } else if (layer->layer_name.find(OPLUS_UDFPS_NAME) != std::string::npos) {
+        layer_stack_.flags.fod_mask |= OPLUS_UDFPS_PRESSED_LAYER_BIT;
+      }
+    }
+#endif
     layer_stack_.layers.push_back(layer);
   }
+
+#ifdef OPLUS_FINGERPRINT_MASK
+  if (last_fod_mask_ != layer_stack_.flags.fod_mask) {
+    last_fod_mask_ = layer_stack_.flags.fod_mask;
+    std::ostringstream os;
+    os << "UDFPS mask " << last_fod_mask_ << " layers:";
+    for (auto sdm_layer : sdm_layer_stack_->layer_set_) {
+      os << " [" << sdm_layer->GetName() << " "
+         << to_string(sdm_layer->GetClientRequestedCompositionType()) << "]";
+    }
+    DLOGI("%s", os.str().c_str());
+  }
+#endif
 
   // TODO(user): Set correctly when SDM supports geometry_changes as bitmask
   geometry_changes_ |= sdm_layer_stack_->geometry_changes_;
@@ -2810,6 +2848,9 @@ DisplayClass SDMDisplay::GetDisplayClass() { return display_class_; }
 void SDMDisplay::Dump(std::ostringstream *os) {
   *os << "\n------------SDM----------------\n";
   *os << "SDM3 display_id: " << id_ << std::endl;
+#ifdef OPLUS_FINGERPRINT_MASK
+  *os << "UDFPS mask: " << layer_stack_.flags.fod_mask << std::endl;
+#endif
   for (auto layer : sdm_layer_stack_->layer_set_) {
     auto sdm_layer = layer->GetSDMLayer();
     auto transform = sdm_layer->transform;

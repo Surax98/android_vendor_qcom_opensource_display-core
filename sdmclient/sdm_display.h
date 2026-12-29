@@ -644,6 +644,9 @@ public:
   LayerRect display_rect_;
   bool color_tranform_failed_ = false;
   SDMColorModeMgr *color_mode_ = NULL;
+#ifdef OPLUS_FINGERPRINT_MASK
+  uint32_t last_fod_mask_ = 0;
+#endif
   uint32_t num_configs_ = 0;
   int disable_hdr_handling_ = 0;  // disables HDR handling.
   int disable_sdr_histogram_ = 0; // disables handling of SDR histogram data.
