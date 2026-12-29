@@ -50,6 +50,9 @@
 #ifdef SUPPORTS_PXLW_IRIS7
 #include "pxlw_iris_wrapper.h"
 #endif
+#if __has_include("pxlw_color_mode_config.h")
+#include "pxlw_color_mode_config.h"
+#endif
 
 #define __CLASS__ "SDMDisplayBuiltIn"
 
@@ -501,6 +504,25 @@ DisplayError SDMDisplayBuiltIn::SetColorMode(SDMColorMode mode) {
   return SetColorModeWithRenderIntent(mode, SDMRenderIntent::COLORIMETRIC);
 }
 
+#ifdef SUPPORTS_PXLW_IRIS7
+static SDMRenderIntent GetPxlwP3RenderIntent(SDMColorMode mode, SDMRenderIntent intent) {
+#ifdef PXLW_COLOR_MODE_CONFIG_AVAILABLE
+  if (mode != SDMColorMode::COLOR_MODE_DISPLAY_P3) {
+    return intent;
+  }
+
+  for (const auto &pair : kPxlwP3RenderIntentPairs) {
+    if (intent == static_cast<SDMRenderIntent>(pair.surface_flinger)) {
+      return static_cast<SDMRenderIntent>(pair.iris);
+    }
+  }
+#else
+  (void)mode;
+#endif
+  return intent;
+}
+#endif
+
 DisplayError
 SDMDisplayBuiltIn::SetColorModeWithRenderIntent(SDMColorMode mode,
                                                 SDMRenderIntent intent) {
@@ -514,7 +536,8 @@ SDMDisplayBuiltIn::SetColorModeWithRenderIntent(SDMColorMode mode,
   auto *iris_wrapper = pxlw::PxlwIrisWrapper::GetInstance();
   if (iris_wrapper) {
     reinterpret_cast<pxlw::PxlwIris7AidlWrapper *>(iris_wrapper)->SetColorModeWithRenderIntent(
-        0, 0, static_cast<int32_t>(mode), static_cast<int32_t>(intent));
+        0, 0, static_cast<int32_t>(mode),
+        static_cast<int32_t>(GetPxlwP3RenderIntent(mode, intent)));
   }
 #endif
 

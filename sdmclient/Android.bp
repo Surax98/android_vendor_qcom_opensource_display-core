@@ -12,6 +12,10 @@ cc_library_shared {
         "common_interface_headers",
         "sdmclient_interface_headers",
     ],
+    include_dirs: select(soong_config_variable("qtidisplay", "pxlw_color_config_include"), {
+        any @ path: [path],
+        default: [],
+    }),
     shared_libs: [
         "libutils",
         "libc++",
