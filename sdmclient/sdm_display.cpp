@@ -33,6 +33,7 @@
  * Copyright (c) 2022-2025 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
+#include <dlfcn.h>
 #include <errno.h>
 #include <math.h>
 #include <sys/stat.h>
@@ -810,6 +811,72 @@ static bool IsHDRLayerPresent(Layer *layer) {
   return false;
 }
 
+#ifdef OPLUS_FINGERPRINT_MASK
+void SDMDisplay::UpdateFodColor() {
+  // Z order set for the UDFPS dim layer by the Oplus SurfaceFlinger extension.
+  constexpr uint32_t kUdfpsDimZOrder = 0x41000005;
+  constexpr const char *kFodColorLib = "/odm/lib64/libclstc_fod_color.so";
+
+  if (id_ != SDM_DISPLAY_PRIMARY) {
+    return;
+  }
+
+  if (!fod_color_loaded_) {
+    fod_color_loaded_ = true;
+    fod_color_lib_ = dlopen(kFodColorLib, RTLD_LAZY);
+    if (fod_color_lib_) {
+      *reinterpret_cast<void **>(&fod_color_set_data_) = dlsym(fod_color_lib_, "SetData");
+      *reinterpret_cast<void **>(&fod_color_update_status_) =
+          dlsym(fod_color_lib_, "UpdateStatus");
+    } else {
+      DLOGW("Failed to load %s: %s", kFodColorLib, dlerror());
+    }
+  }
+
+  bool active = false;
+  for (auto sdm_layer : sdm_layer_stack_->layer_set_) {
+    if ((sdm_layer->GetZ() | 4) == kUdfpsDimZOrder) {
+      active = true;
+      break;
+    }
+  }
+
+  if (active) {
+    // Everything below the dim layer is composed by the GPU while FOD colors are in use.
+    for (auto sdm_layer : sdm_layer_stack_->layer_set_) {
+      if (sdm_layer->GetZ() < kUdfpsDimZOrder) {
+        sdm_layer->GetSDMLayer()->flags.skip = true;
+        layer_stack_.flags.skip_present = true;
+      }
+    }
+  }
+
+  // Stock marks the client target as a game layer to route it through the FOD color path.
+  Layer *client_target = client_target_->GetSDMLayer();
+  client_target->flags.is_game = active;
+  client_target->input_buffer.flags.game = active;
+
+  if (active == fod_color_active_) {
+    return;
+  }
+  fod_color_active_ = active;
+
+  if (active && fod_color_set_data_ && color_mode_) {
+    constexpr uint32_t kMatrixSize = 16;
+    float matrix[kMatrixSize];
+    const double *color_matrix = color_mode_->GetColorMatrix();
+    for (uint32_t i = 0; i < kMatrixSize; i++) {
+      matrix[i] = static_cast<float>(color_matrix[i]);
+    }
+    fod_color_set_data_(matrix);
+  }
+  if (fod_color_update_status_) {
+    fod_color_update_status_(active);
+  }
+  DLOGI("fod color active %d", active);
+}
+#endif
+
 void SDMDisplay::BuildLayerStack() {
   layer_stack_ = LayerStack();
   display_rect_ = LayerRect();
@@ -1058,6 +1125,8 @@ void SDMDisplay::BuildLayerStack() {
     }
     DLOGI("%s", os.str().c_str());
   }
+
+  UpdateFodColor();
 #endif
 
   // TODO(user): Set correctly when SDM supports geometry_changes as bitmask

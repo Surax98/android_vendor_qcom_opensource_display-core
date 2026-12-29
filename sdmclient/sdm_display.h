@@ -120,6 +120,7 @@ public:
   virtual DisplayError SetColorTransform(const float *matrix, SDMColorTransform hint);
   virtual DisplayError RestoreColorTransform();
   virtual SDMColorMode GetCurrentColorMode() { return current_color_mode_; }
+  const double *GetColorMatrix() const { return color_matrix_; }
   virtual SDMRenderIntent GetCurrentRenderIntent() {
     return current_render_intent_;
   }
@@ -646,6 +647,12 @@ public:
   SDMColorModeMgr *color_mode_ = NULL;
 #ifdef OPLUS_FINGERPRINT_MASK
   uint32_t last_fod_mask_ = 0;
+  void UpdateFodColor();
+  bool fod_color_loaded_ = false;
+  void *fod_color_lib_ = nullptr;
+  int (*fod_color_set_data_)(float *) = nullptr;
+  void (*fod_color_update_status_)(bool) = nullptr;
+  bool fod_color_active_ = false;
 #endif
   uint32_t num_configs_ = 0;
   int disable_hdr_handling_ = 0;  // disables HDR handling.
