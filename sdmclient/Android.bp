@@ -20,14 +20,25 @@ cc_library_shared {
         "libsdmutils",
         "libdrm",
         "libtinyxml2",
-    ],
+    ] + select(soong_config_variable("qtidisplay", "sm8650_pxlw_vendor_namespace"), {
+        any @ value: [
+            "//" + value + ":libpwirisfeature",
+            "//" + value + ":libpwirishalwrapper",
+        ],
+        default: [],
+    }),
     cflags: [
         "-DLOG_TAG=\"SDM\"",
         "-Wall",
         "-std=c++11",
         "-Werror",
         "-fno-operator-names",
-    ],
+    ] + select(soong_config_variable("qtidisplay", "sm8650_pxlw_hw_iris7"), {
+        "true": [
+            "-DSUPPORTS_PXLW_IRIS7",
+        ],
+        default: [],
+    }),
 
     srcs: ["*.cpp"],
 

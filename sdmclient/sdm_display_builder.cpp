@@ -10,6 +10,10 @@
 
 #include "sdm_display_builder.h"
 
+#ifdef SUPPORTS_PXLW_IRIS7
+#include "pxlw_iris_wrapper.h"
+#endif
+
 #define __CLASS__ "SDMDisplayBuilder"
 
 namespace sdm {
@@ -468,6 +472,18 @@ int SDMDisplayBuilder::CreatePrimaryDisplay() {
       map_info_primary_[0].sdm_id = info.display_id;
 
       cb_->SetDisplayByClientId(client_id, sdm_display);
+
+#ifdef SUPPORTS_PXLW_IRIS7
+      // HW Iris7 devices ship the Iris service + rc, so just initialize the Iris7 wrapper
+      // for the primary panel during bring-up.
+      auto *iris_wrapper = pxlw::PxlwIrisWrapper::GetInstance();
+      if (iris_wrapper) {
+        DisplayConfigVariableInfo config = {};
+        sdm_display->GetDisplayAttributesForConfig(0, &config);
+        reinterpret_cast<pxlw::PxlwIris7AidlWrapper *>(iris_wrapper)
+            ->InitPrimaryDisplay(config.vsync_period_ns, config.x_pixels, config.y_pixels);
+      }
+#endif
     } else {
       DLOGE("Primary display creation has failed! status = %d", status);
       return status;

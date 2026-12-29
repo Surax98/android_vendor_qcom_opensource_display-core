@@ -47,6 +47,10 @@
 #include "sdm_display_builtin.h"
 #include "sdm_factory.h"
 
+#ifdef SUPPORTS_PXLW_IRIS7
+#include "pxlw_iris_wrapper.h"
+#endif
+
 #define __CLASS__ "SDMDisplayBuiltIn"
 
 namespace sdm {
@@ -505,6 +509,15 @@ SDMDisplayBuiltIn::SetColorModeWithRenderIntent(SDMColorMode mode,
     DLOGE("failed for mode = %d intent = %d", mode, intent);
     return status;
   }
+
+#ifdef SUPPORTS_PXLW_IRIS7
+  auto *iris_wrapper = pxlw::PxlwIrisWrapper::GetInstance();
+  if (iris_wrapper) {
+    reinterpret_cast<pxlw::PxlwIris7AidlWrapper *>(iris_wrapper)->SetColorModeWithRenderIntent(
+        0, 0, static_cast<int32_t>(mode), static_cast<int32_t>(intent));
+  }
+#endif
+
   callbacks_->OnRefresh(id_);
   return status;
 }
