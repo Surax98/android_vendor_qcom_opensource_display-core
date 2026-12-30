@@ -3,6 +3,7 @@
 
 #include "SnapMapper.h"
 #include <sync/sync.h>
+#include "SnapGralloc4Loader.h"
 #include "SnapTypes.h"
 using ::snapalloc::Debug;
 
@@ -161,6 +162,10 @@ extern "C" {
 #pragma clang diagnostic ignored "-Wreturn-type-c-linkage"
 
 std::shared_ptr<ISnapMapper> FETCH_ISnapMapper(DebugCallbackIntf *dbg) {
+  if (!::snapalloc::IsSnapAllocEnabled()) {
+    return ::snapalloc::FetchGralloc4<ISnapMapper>("FETCH_ISnapMapper", dbg);
+  }
+
   ::snapalloc::Debug *debug_instance = ::snapalloc::Debug::GetInstance();
   debug_instance->RegisterDebugCallback(dbg);
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 
 #include "SnapAlloc.h"
+#include "SnapGralloc4Loader.h"
 #include "SnapHandleInternal.h"
 #include "SnapTypes.h"
 #include "SnapUtils.h"
@@ -46,6 +47,10 @@ extern "C" {
 #pragma clang diagnostic ignored "-Wreturn-type-c-linkage"
 
 std::shared_ptr<ISnapAlloc> FETCH_ISnapAlloc(DebugCallbackIntf *dbg) {
+  if (!::snapalloc::IsSnapAllocEnabled()) {
+    return ::snapalloc::FetchGralloc4<ISnapAlloc>("FETCH_ISnapAlloc", dbg);
+  }
+
   ::snapalloc::Debug *debug_instance = ::snapalloc::Debug::GetInstance();
   debug_instance->RegisterDebugCallback(dbg);
 
