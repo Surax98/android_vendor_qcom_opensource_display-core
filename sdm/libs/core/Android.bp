@@ -13,7 +13,12 @@ cc_library_shared {
         "-fno-operator-names",
         "-Wno-unused-parameter",
         "-DLOG_TAG=\"SDM\"",
-    ],
+    ] + select(soong_config_variable("qtidisplay", "sm8650_pxlw_vendor_namespace"), {
+        any @ value: [
+            "-DSUPPORTS_PXLW",
+        ],
+        default: [],
+    }),
     shared_libs: [
         "libdl",
         "libdisplaydebug",
@@ -22,7 +27,12 @@ cc_library_shared {
         "libdrmutils",
         "libsdedrm",
         "libsdmdal",
-    ],
+    ] + select(soong_config_variable("qtidisplay", "sm8650_pxlw_vendor_namespace"), {
+        any @ value: [
+            "//" + value + ":libpwirisfeature",
+        ],
+        default: [],
+    }),
 
     srcs: [
         "core_interface.cpp",

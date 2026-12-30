@@ -31,6 +31,9 @@
 
 #include <dlfcn.h>
 #include <private/color_interface.h>
+#ifdef SUPPORTS_PXLW
+#include <pxlw_iris_feature.h>
+#endif
 #include <utils/constants.h>
 #include <utils/debug.h>
 #include <algorithm>
@@ -55,6 +58,29 @@ GetScPostBlendInterface ColorManagerProxy::create_stc_intf_ = NULL;
 
 // QDCM command id that libsdm-disp-vndapis uses to set the global PA (HSIC) config
 static const uint32_t kQdcmCmdSetGlobalPaConfig = 0x17;
+
+#ifdef SUPPORTS_PXLW
+// The Iris service passes the selected color mode on to the STC library of the panel, but only to
+// the instances that were registered here. Without it, the library applies the native gamut.
+static void SetupSoftIris(const std::string &panel_name) {
+  using IrisCreate = int (*)(const std::string &);
+  // Never closed, the Iris service keeps using it
+  static void *lib = dlopen("libpwirissoft.so", RTLD_NOW);
+  if (!lib) {
+    DLOGE("Failed to load the soft iris library: %s", dlerror());
+    return;
+  }
+
+  auto create = reinterpret_cast<IrisCreate>(dlsym(lib, "pxlwIrisCreate"));
+  if (!create) {
+    DLOGE("Failed to load pxlwIrisCreate: %s", dlerror());
+    return;
+  }
+
+  int ret = create(panel_name);
+  DLOGI("Soft iris for panel %s, ret %d", panel_name.c_str(), ret);
+}
+#endif
 
 bool NeedsToneMap(const std::vector<Layer> &layers) {
   for (auto &layer : layers) {
@@ -280,6 +306,12 @@ ColorManagerProxy *ColorManagerProxy::CreateColorManagerProxy(SDMDisplayType typ
           DLOGW("Failed to SetProperty, property = %d error = %d",
                 pp_ver_pay.prop, ret);
         }
+
+#ifdef SUPPORTS_PXLW
+        if (type == kBuiltIn && pxlw::IrisFeature::getInstance()->hasSoftIris()) {
+          SetupSoftIris(hw_attr.panel_name);
+        }
+#endif
       }
 
       if (color_manager_proxy->HasNativeModeSupport()) {
