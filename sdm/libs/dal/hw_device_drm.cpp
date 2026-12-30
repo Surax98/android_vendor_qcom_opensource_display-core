@@ -731,7 +731,8 @@ DisplayError HWDeviceDRM::Init() {
     return kErrorDeviceRemoved;
   }
 
-  if (Debug::IsAVRDisabled()) {
+  avr_disabled_ = Debug::IsAVRDisabled();
+  if (avr_disabled_) {
     // The panel may still advertise it. Left in, it splits the refresh rates into groups that need a
     // mode set to switch, and Qsync gets enabled.
     for (auto &mode : connector_info_.modes) {

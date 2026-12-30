@@ -35,6 +35,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include <fcntl.h>
+#include <time.h>
 #include <display/drm/sde_drm.h>
 #include <utils/debug.h>
 #include <utils/sys.h>
@@ -353,6 +354,35 @@ DisplayError HWPeripheralDRM::ConfigureLoopbackCAC(bool cac_enabled) {
   return kErrorNone;
 }
 
+// Expected present times up to this far ahead are always kept
+static constexpr uint64_t kMinExpectedPresentLimitNs = 25000000;
+
+uint64_t HWPeripheralDRM::GetExpectedPresentTime(const HWLayersInfo &hw_layers_info) {
+  uint64_t expected_present_time = hw_layers_info.common_info->expected_present_time;
+  if (!expected_present_time || !avr_disabled_) {
+    return expected_present_time;
+  }
+
+  // The driver holds a commit back until shortly before its expected present time, and with it all
+  // later ones. The first frame after an idle period can get a time of the idle frame rate (10 fps),
+  // up to 100 ms away, while the frames after it are due in the next vsyncs. Without AVR the panel
+  // can take such a frame at the next vsync: do not let it wait. Frames of all other rates are
+  // committed at most two vsyncs, or about 20 ms, ahead.
+  struct timespec t = {0, 0};
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  uint64_t current_time = UINT64(t.tv_sec) * 1000000000ULL + UINT64(t.tv_nsec);
+  uint64_t vsync_period = display_attributes_[current_mode_index_].vsync_period_ns;
+  uint64_t max_delay = std::max<uint64_t>(2 * vsync_period, kMinExpectedPresentLimitNs);
+  if (expected_present_time > current_time + max_delay) {
+    DTRACE_SCOPED();
+    DLOGV_IF(kTagDriverConfig, "Expected present time is %" PRIu64 " ns away, not waiting for it",
+             expected_present_time - current_time);
+    return 0;
+  }
+
+  return expected_present_time;
+}
+
 DisplayError HWPeripheralDRM::Commit(HWLayersInfo *hw_layers_info) {
   SetDestScalarData(*hw_layers_info);
 
@@ -375,7 +405,7 @@ DisplayError HWPeripheralDRM::Commit(HWLayersInfo *hw_layers_info) {
   }
 
   drm_atomic_intf_->Perform(DRMOps::CONNECTOR_SET_EPT, token_.conn_id,
-                            hw_layers_info->common_info->expected_present_time);
+                            GetExpectedPresentTime(*hw_layers_info));
 
   drm_atomic_intf_->Perform(DRMOps::CONNECTOR_SET_FRAME_INTERVAL, token_.conn_id,
                             hw_layers_info->common_info->frame_interval);

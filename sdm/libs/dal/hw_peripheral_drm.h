@@ -130,6 +130,7 @@ class HWPeripheralDRM : public HWDeviceDRM, public PanelFeaturePropertyIntf {
   void CacheDestScalarData();
   void SetSelfRefreshState();
   void SetVMReqState();
+  uint64_t GetExpectedPresentTime(const HWLayersInfo &hw_layers_info);
   void ResetPropertyCache();
   void InitAIScaler();
   bool IsCACEnabled(const HWLayersInfo *hw_layers_info);
