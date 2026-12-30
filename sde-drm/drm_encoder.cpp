@@ -181,8 +181,10 @@ int DRMEncoderManager::Reserve(const std::set<uint32_t> &possible_encoders, DRMD
 
         std::string device_name(name);
         // append core_id to the hw_port to differentiate individual displays in dual dpu usecase
+        // The first one keeps the number that it had before there were two of them: it is part of the
+        // display id, to which the display configuration and the settings of the user are tied.
         uint8_t core_id_mask = static_cast<uint8_t> (std::atoi(&device_name.back()) == 0 ?
-                                                     (1 << 4) : (1 << 5));
+                                                     0 : (1 << 5));
         token->hw_port = token->hw_port | core_id_mask;
         ret = 0;
         free(name);
