@@ -38,6 +38,7 @@
 #include <string>
 #include <set>
 #include <map>
+#include <memory>
 
 #include "color_manager.h"
 
@@ -727,6 +728,38 @@ bool ColorManagerProxy::GameEnhanceSupported() {
   return supported;
 }
 
+// Size of GammaPostBlendConfig in STC libraries that predate config_type, its last member.
+static constexpr uint32_t kLegacyGammaConfigSize = 88;
+static_assert(sizeof(GammaPostBlendConfig) ==
+                  kLegacyGammaConfigSize + sizeof(snapdragoncolor::ScHwCapsType),
+              "GammaPostBlendConfig does not extend the legacy layout");
+
+// libsdm-color only accepts the current GammaPostBlendConfig, but the panel specific STC libraries
+// may have been built against the shorter one. Convert their GC and IGC tables, which are always
+// in the legacy format.
+static void UpgradeLegacyGammaPayload(HwConfigPayload *payload) {
+  const bool is_gc = payload->hw_asset == kPbGC;
+  if ((!is_gc && payload->hw_asset != kPbIgc) || !payload->hw_payload ||
+      payload->hw_payload_len != kLegacyGammaConfigSize) {
+    return;
+  }
+
+  // The memory ends where config_type would start, so it must not be read from it.
+  auto legacy = reinterpret_cast<const GammaPostBlendConfig *>(payload->hw_payload.get());
+  auto config = std::make_shared<GammaPostBlendConfig>(UINT32(legacy->r.size()));
+  config->enabled = legacy->enabled;
+  config->r = legacy->r;
+  config->g = legacy->g;
+  config->b = legacy->b;
+  config->dither_en = legacy->dither_en;
+  config->dither_strength = legacy->dither_strength;
+  config->config_type =
+      is_gc ? snapdragoncolor::kGcLegacyMode : snapdragoncolor::kIgcLegacyMode0;
+
+  payload->hw_payload = config;
+  payload->hw_payload_len = sizeof(GammaPostBlendConfig);
+}
+
 DisplayError ColorManagerProxy::ConvertToPPFeatures(const HwConfigOutputParams &params,
                                                     PPFeaturesConfig *out_data) {
   if (!out_data) {
@@ -740,7 +773,9 @@ DisplayError ColorManagerProxy::ConvertToPPFeatures(const HwConfigOutputParams &
 
   DisplayError error = kErrorNone;
   for (auto it = params.payload.begin(); it != params.payload.end(); it++) {
-    error = color_intf_->ColorIntfConvertFeature(UINT32(display_id_), *it, out_data);
+    HwConfigPayload payload = *it;
+    UpgradeLegacyGammaPayload(&payload);
+    error = color_intf_->ColorIntfConvertFeature(UINT32(display_id_), payload, out_data);
     if (error != kErrorNone) {
       if (error == kErrorNotSupported)
         DLOGW("Failed to convert %s feature to PPFeature : err %d", it->hw_asset.c_str(), error);
