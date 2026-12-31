@@ -57,7 +57,7 @@ void AddProperty(drmModeAtomicReqPtr req, uint32_t object_id, uint32_t property_
                  bool cache, std::unordered_map<uint32_t, uint64_t> &prop_val_map);
 
 // common to plane and crtc
-static std::pair<uint32_t, uint32_t> alpha_range_ = {0, UINT16_MAX};
+inline std::pair<uint32_t, uint32_t> alpha_range_ = {0, UINT16_MAX};
 
 }  // namespace sde_drm
 
