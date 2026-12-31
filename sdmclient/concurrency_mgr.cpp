@@ -673,6 +673,13 @@ void ConcurrencyMgr::PostCommitLocked(Display display,
 
 void ConcurrencyMgr::PostCommitUnlocked(Display display,
                                         const shared_ptr<Fence> &retire_fence) {
+#ifdef SUPPORTS_PXLW_IRIS7
+  if (display == SDM_DISPLAY_PRIMARY) {
+    if (auto *iris = IrisBridge::Get()) {
+      iris->OnPresented();
+    }
+  }
+#endif
   HandlePendingPowerMode(display, retire_fence);
   HandlePendingHotplug(display, retire_fence);
   HandlePendingRefresh();
@@ -1094,12 +1101,23 @@ DisplayError ConcurrencyMgr::SetPowerMode(uint64_t display, int32_t int_mode) {
     }
   }
 
+#ifdef SUPPORTS_PXLW_IRIS7
+  auto *iris = display == SDM_DISPLAY_PRIMARY ? IrisBridge::Get() : nullptr;
+  if (iris) {
+    iris->OnPower(INT32(mode), true /* before */);
+  }
+#endif
   auto error = CallDisplayFunction(display, &SDMDisplay::SetPowerMode, mode,
                                    false /* teardown */);
   if (error != kErrorNone) {
     DTRACE_END();
     return error;
   }
+#ifdef SUPPORTS_PXLW_IRIS7
+  if (iris) {
+    iris->OnPower(INT32(mode), false /* before */);
+  }
+#endif
   // Reset idle pc ref count on suspend, as we enable idle pc during suspend.
   if (mode == SDMPowerMode::POWER_MODE_OFF) {
     idle_pc_ref_cnt_ = 0;
@@ -1974,6 +1992,27 @@ DisplayError ConcurrencyMgr::TeardownConcurrentWriteback(Display display) {
   return kErrorNone;
 }
 
+#ifdef SUPPORTS_PXLW_IRIS7
+void ConcurrencyMgr::AnnounceIrisFrame(Display display) {
+  auto *iris = IrisBridge::Get();
+  // A frame may be validated more than once, the chip has to hear of it once.
+  if (!iris || iris->Announced() || !(iris->Wanted() || iris->Active())) {
+    return;
+  }
+
+  std::vector<IrisBridge::Layer> layers;
+  {
+    Locker::ScopeLock lock_d(locker_[display]);
+    if (!sdm_display_[display]) {
+      return;
+    }
+    sdm_display_[display]->GetIrisLayers(&layers);
+  }
+  // The service may take its time: call it without the display lock.
+  iris->OnFrame(layers);
+}
+#endif
+
 DisplayError ConcurrencyMgr::CommitOrPrepare(
     Display display, bool validate_only, shared_ptr<Fence> *out_retire_fence,
     uint32_t *out_num_types, uint32_t *out_num_requests, bool *needs_commit) {
@@ -1993,6 +2032,11 @@ DisplayError ConcurrencyMgr::CommitOrPrepare(
   }
 
   HandleSecureSession();
+#ifdef SUPPORTS_PXLW_IRIS7
+  if (display == SDM_DISPLAY_PRIMARY) {
+    AnnounceIrisFrame(display);
+  }
+#endif
   auto status = kErrorNone;
   {
     SEQUENCE_ENTRY_SCOPE_LOCK(locker_[display]);

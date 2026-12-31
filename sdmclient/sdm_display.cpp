@@ -3243,6 +3243,10 @@ DisplayError SDMDisplay::SetActiveConfigWithConstraints(
                                   vsync_period_change_constraints->desiredTimeNanos);
   }
 
+#ifdef SUPPORTS_PXLW_IRIS7
+  NotifyIrisConfig(config);
+#endif
+
   out_timeline->refreshRequired = true;
   if (is_client_up_) {
     if (info_client_requested.x_pixels != fb_width_ ||
@@ -3275,12 +3279,43 @@ bool SDMDisplay::GetIrisConfig(Config config, IrisBridge::Config *out_config) {
   out_config->smart_panel = info.smart_panel;
   return true;
 }
+
+void SDMDisplay::NotifyIrisConfig(Config config) {
+  auto *iris = id_ == SDM_DISPLAY_PRIMARY ? IrisBridge::Get() : nullptr;
+  IrisBridge::Config iris_config;
+  if (iris && GetIrisConfig(config, &iris_config)) {
+    iris->OnConfig(iris_config);
+  }
+}
+
+void SDMDisplay::GetIrisLayers(std::vector<IrisBridge::Layer> *out_layers) {
+  out_layers->clear();
+  if (current_power_mode_ != SDMPowerMode::POWER_MODE_ON) {
+    return;
+  }
+  for (auto sdm_layer : sdm_layer_stack_->layer_set_) {
+    out_layers->emplace_back();
+    sdm_layer->GetIrisLayer(&out_layers->back());
+  }
+}
 #endif
 
 void SDMDisplay::ProcessActiveConfigChange() {
-  if (!IsActiveConfigReadyToSubmit(callbacks_->SystemTime(SYSTEM_TIME_MONOTONIC))) {
+  const auto now = callbacks_->SystemTime(SYSTEM_TIME_MONOTONIC);
+  if (!IsActiveConfigReadyToSubmit(now)) {
     return;
   }
+
+#ifdef SUPPORTS_PXLW_IRIS7
+  if (id_ == SDM_DISPLAY_PRIMARY) {
+    auto *iris = IrisBridge::Get();
+    if (iris && iris->HoldConfigChange(now)) {
+      // Try again with the next frame
+      callbacks_->OnRefresh(id_);
+      return;
+    }
+  }
+#endif
 
   DTRACE_SCOPED();
   VsyncPeriodNanos vsync_period;
@@ -3368,12 +3403,18 @@ std::tuple<int64_t, int64_t> SDMDisplay::EstimateVsyncPeriodChangeTimeline(
 void SDMDisplay::SubmitActiveConfigChange(
     VsyncPeriodNanos current_vsync_period) {
   int64_t rr_refresh_time = INT64_MAX, rr_applied_time = INT64_MAX;
+#ifdef SUPPORTS_PXLW_IRIS7
+  Config submitted_config = UINT_MAX;
+#endif
   {
     std::lock_guard<std::mutex> lock(active_config_lock_);
     DisplayError error = FinalizeDisplayConfig(false, pending_refresh_rate_config_);
     if (error != kErrorNone) {
       return;
     }
+#ifdef SUPPORTS_PXLW_IRIS7
+    submitted_config = pending_refresh_rate_config_;
+#endif
 
     rr_refresh_time = pending_refresh_rate_refresh_time_;
     rr_applied_time = pending_refresh_rate_applied_time_;
@@ -3381,6 +3422,9 @@ void SDMDisplay::SubmitActiveConfigChange(
     pending_refresh_rate_refresh_time_ = INT64_MAX;
     pending_refresh_rate_applied_time_ = INT64_MAX;
   }
+#ifdef SUPPORTS_PXLW_IRIS7
+  NotifyIrisConfig(submitted_config);
+#endif
 
   std::lock_guard<std::mutex> lock(transient_refresh_rate_lock_);
   SDMVsyncPeriodChangeTimeline timeline = {};

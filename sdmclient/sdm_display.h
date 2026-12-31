@@ -319,6 +319,7 @@ public:
   virtual DisplayError SetActiveConfig(Config config);
 #ifdef SUPPORTS_PXLW_IRIS7
   bool GetIrisConfig(Config config, IrisBridge::Config *out_config);
+  void GetIrisLayers(std::vector<IrisBridge::Layer> *out_layers);
 #endif
   virtual DisplayError SetPanelLuminanceAttributes(float min_lum,
                                                    float max_lum) {
@@ -723,6 +724,9 @@ public:
   static constexpr unsigned int kCwbWaitMs = 100;
   bool validate_done_ = false;
   SDMLayerStack *sdm_layer_stack_ = nullptr;
+#ifdef SUPPORTS_PXLW_IRIS7
+  void NotifyIrisConfig(Config config);
+#endif
   bool prepare_phase_ = false;
   uint64_t scheduled_dynamic_dsi_clk_ = 0;
 

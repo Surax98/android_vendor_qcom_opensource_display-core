@@ -1069,4 +1069,57 @@ void SDMLayer::ResetGeometryChanges() {
   layer_->geometry_changes = GeometryChanges::kNone;
 }
 
+#ifdef SUPPORTS_PXLW_IRIS7
+static int32_t GetIrisFormat(LayerBufferFormat format) {
+  switch (format) {
+    case kFormatYCbCr420SemiPlanarVenus:
+      return 0x7fa30c04;  // YCbCr_420_SP_VENUS
+    case kFormatYCbCr420SPVenusUbwc:
+      return 0x7fa30c06;  // YCbCr_420_SP_VENUS_UBWC
+    case kFormatYCbCr420TP10Ubwc:
+      return 0x7fa30c09;  // YCbCr_420_TP10_UBWC
+    case kFormatYCbCr420P010Venus:
+      return 0x7fa30c0a;  // YCbCr_420_P010_VENUS
+    case kFormatYCbCr420P010Ubwc:
+      return 0x124;  // YCbCr_420_P010_UBWC
+    case kFormatYCbCr420P010:
+      return 0x36;  // YCBCR_P010
+    default:
+      // The service only tells video formats apart
+      return format >= kFormatYCbCr420Planar && format < kFormatInvalid ? 0x23 : 1;
+  }
+}
+
+void SDMLayer::GetIrisLayer(IrisBridge::Layer *out_layer) {
+  const LayerBuffer &buffer = layer_->input_buffer;
+  const LayerRect &src_rect = layer_->src_rect;
+
+  out_layer->id = static_cast<int64_t>(id_);
+  out_layer->z = z_;
+  out_layer->composition = static_cast<int32_t>(client_requested_orig_);
+  out_layer->transform = (layer_transform_.flip_horizontal ? 1 : 0) |
+                         (layer_transform_.flip_vertical ? 2 : 0) |
+                         (layer_transform_.rotation == 90.0f ? 4 : 0);
+  out_layer->frame = {INT32(dst_rect_.left), INT32(dst_rect_.top), INT32(dst_rect_.right),
+                      INT32(dst_rect_.bottom)};
+  out_layer->crop = {src_rect.left, src_rect.top, src_rect.right, src_rect.bottom};
+
+  if (client_requested_orig_ == SDMCompositionType::COMP_SOLID_COLOR) {
+    // Dark see-through color, as behind dialogs
+    const uint32_t alpha = layer_->solid_fill_color >> 24;
+    out_layer->kind = alpha < 0xff || layer_->plane_alpha < 0xffff ? IrisBridge::Kind::kDim
+                                                                  : IrisBridge::Kind::kNormal;
+    return;
+  }
+
+  out_layer->buffer_id = buffer.buffer_id;
+  out_layer->width = INT32(buffer.width);
+  out_layer->height = INT32(buffer.height);
+  out_layer->unaligned_width = INT32(buffer.unaligned_width);
+  out_layer->unaligned_height = INT32(buffer.unaligned_height);
+  out_layer->format = GetIrisFormat(buffer.format);
+  out_layer->kind = buffer.flags.video ? IrisBridge::Kind::kVideo : IrisBridge::Kind::kNormal;
+}
+#endif
+
 } // namespace sdm

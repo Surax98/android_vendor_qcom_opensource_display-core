@@ -631,6 +631,9 @@ private:
   DisplayError TUITransitionUnPrepare(int disp_id);
   void PerformIdleStatusCallback(Display display);
   DisplayError TeardownConcurrentWriteback(Display display);
+#ifdef SUPPORTS_PXLW_IRIS7
+  void AnnounceIrisFrame(Display display);
+#endif
   void PostCommitUnlocked(Display display,
                           const shared_ptr<Fence> &retire_fence);
   void PostCommitLocked(Display display, shared_ptr<Fence> &retire_fence);

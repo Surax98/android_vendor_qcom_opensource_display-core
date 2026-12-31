@@ -60,6 +60,9 @@
 #include <set>
 
 #include "core/buffer_allocator.h"
+#ifdef SUPPORTS_PXLW_IRIS7
+#include "iris_bridge.h"
+#endif
 
 namespace sdm {
 
@@ -176,6 +179,9 @@ public:
   bool BufferLatched() { return buffer_flipped_; }
   void ResetBufferFlip() { buffer_flipped_ = false; }
   shared_ptr<Fence> GetReleaseFence();
+#ifdef SUPPORTS_PXLW_IRIS7
+  void GetIrisLayer(IrisBridge::Layer *out_layer);
+#endif
   void SetReleaseFence(const shared_ptr<Fence> &release_fence);
   bool IsLayerCompatible() { return compatible_; }
   void IgnoreSdrHistogramMetadata(bool disable) {
