@@ -48,7 +48,7 @@
 #include "sdm_factory.h"
 
 #ifdef SUPPORTS_PXLW_IRIS7
-#include "pxlw_iris_wrapper.h"
+#include "iris_bridge.h"
 #endif
 #if __has_include("pxlw_color_mode_config.h")
 #include "pxlw_color_mode_config.h"
@@ -533,11 +533,9 @@ SDMDisplayBuiltIn::SetColorModeWithRenderIntent(SDMColorMode mode,
   }
 
 #ifdef SUPPORTS_PXLW_IRIS7
-  auto *iris_wrapper = pxlw::PxlwIrisWrapper::GetInstance();
-  if (iris_wrapper) {
-    reinterpret_cast<pxlw::PxlwIris7AidlWrapper *>(iris_wrapper)->SetColorModeWithRenderIntent(
-        0, 0, static_cast<int32_t>(mode),
-        static_cast<int32_t>(GetPxlwP3RenderIntent(mode, intent)));
+  if (auto *iris = IrisBridge::Get()) {
+    iris->OnColorMode(static_cast<int32_t>(mode),
+                      static_cast<int32_t>(GetPxlwP3RenderIntent(mode, intent)));
   }
 #endif
 

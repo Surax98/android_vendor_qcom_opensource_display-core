@@ -35,6 +35,9 @@
 #define __SDM_DISPLAY_H__
 
 #include "display_event_handler.h"
+#ifdef SUPPORTS_PXLW_IRIS7
+#include "iris_bridge.h"
+#endif
 #include "sdm_layers.h"
 #include <algorithm>
 #include <bitset>
@@ -314,6 +317,9 @@ public:
   virtual DisplayError AcceptDisplayChanges(void);
   virtual DisplayError GetActiveConfig(bool get_real_config, Config *out_config);
   virtual DisplayError SetActiveConfig(Config config);
+#ifdef SUPPORTS_PXLW_IRIS7
+  bool GetIrisConfig(Config config, IrisBridge::Config *out_config);
+#endif
   virtual DisplayError SetPanelLuminanceAttributes(float min_lum,
                                                    float max_lum) {
     return kErrorNotSupported;

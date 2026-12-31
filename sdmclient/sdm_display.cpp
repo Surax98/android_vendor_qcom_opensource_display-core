@@ -3256,6 +3256,27 @@ DisplayError SDMDisplay::SetActiveConfigWithConstraints(
   return kErrorNone;
 }
 
+#ifdef SUPPORTS_PXLW_IRIS7
+bool SDMDisplay::GetIrisConfig(Config config, IrisBridge::Config *out_config) {
+  DisplayConfigVariableInfo info{};
+  if (GetDisplayAttributes(static_cast<int32_t>(config), &info) != kErrorNone) {
+    return false;
+  }
+
+  out_config->index = config;
+  out_config->x_pixels = info.x_pixels;
+  out_config->y_pixels = info.y_pixels;
+  out_config->h_total = info.h_total;
+  out_config->v_total = info.v_total;
+  out_config->x_dpi = info.x_dpi;
+  out_config->y_dpi = info.y_dpi;
+  out_config->fps = info.fps;
+  out_config->vsync_period_ns = info.vsync_period_ns;
+  out_config->smart_panel = info.smart_panel;
+  return true;
+}
+#endif
+
 void SDMDisplay::ProcessActiveConfigChange() {
   if (!IsActiveConfigReadyToSubmit(callbacks_->SystemTime(SYSTEM_TIME_MONOTONIC))) {
     return;

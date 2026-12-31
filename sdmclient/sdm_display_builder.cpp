@@ -11,7 +11,7 @@
 #include "sdm_display_builder.h"
 
 #ifdef SUPPORTS_PXLW_IRIS7
-#include "pxlw_iris_wrapper.h"
+#include "iris_bridge.h"
 #endif
 
 #define __CLASS__ "SDMDisplayBuilder"
@@ -474,14 +474,17 @@ int SDMDisplayBuilder::CreatePrimaryDisplay() {
       cb_->SetDisplayByClientId(client_id, sdm_display);
 
 #ifdef SUPPORTS_PXLW_IRIS7
-      // HW Iris7 devices ship the Iris service + rc, so just initialize the Iris7 wrapper
-      // for the primary panel during bring-up.
-      auto *iris_wrapper = pxlw::PxlwIrisWrapper::GetInstance();
-      if (iris_wrapper) {
-        DisplayConfigVariableInfo config = {};
-        sdm_display->GetDisplayAttributesForConfig(0, &config);
-        reinterpret_cast<pxlw::PxlwIris7AidlWrapper *>(iris_wrapper)
-            ->InitPrimaryDisplay(config.vsync_period_ns, config.x_pixels, config.y_pixels);
+      // HW Iris7 devices ship the Iris service + rc, so just tell it about the primary panel and
+      // the mode it is running in.
+      if (auto *iris = IrisBridge::Get()) {
+        Config active_config = 0;
+        IrisBridge::Config config;
+        if (sdm_display->GetActiveConfig(false, &active_config) != kErrorNone) {
+          active_config = 0;
+        }
+        if (sdm_display->GetIrisConfig(active_config, &config)) {
+          iris->OnInit(config);
+        }
       }
 #endif
     } else {
