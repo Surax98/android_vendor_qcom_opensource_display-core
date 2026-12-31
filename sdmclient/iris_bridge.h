@@ -18,6 +18,7 @@ namespace sdm {
 // The only place that talks to the Pixelworks service. It takes plain values, because the closed
 // library was built for another display HAL and must never see our structures.
 //
+// The service always gets the start mode, the colour mode and the power state.
 // Everything that costs time per frame happens only while the user has switched a chip function on
 // (persist.vendor.display.iris_memc).
 class IrisBridge {

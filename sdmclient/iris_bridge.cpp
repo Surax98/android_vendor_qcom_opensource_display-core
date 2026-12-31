@@ -92,9 +92,8 @@ void IrisBridge::OnColorMode(int32_t mode, int32_t intent) {
 }
 
 void IrisBridge::OnPower(int32_t mode, bool before) {
-  if (!active_) {
-    return;
-  }
+  // Always, also with the switch off: the service takes the display for off until it is told
+  // otherwise, and then refuses every command (leaving bypass, picture functions, interpolation).
   std::lock_guard<std::mutex> guard(lock_);
   if (before) {
     wrapper_->BeforeSetPowerMode(kPrimary, mode, false);
