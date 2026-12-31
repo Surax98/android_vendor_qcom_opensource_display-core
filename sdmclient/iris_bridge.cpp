@@ -79,10 +79,11 @@ bool IrisBridge::Wanted() {
   return wanted;
 }
 
-void IrisBridge::OnInit(const Config &config) {
+void IrisBridge::OnInit(const Config &config, void (*refresh)(void *), void *context) {
   std::lock_guard<std::mutex> guard(lock_);
   config_ = config;
   config_valid_ = true;
+  wrapper_->SetRefreshCB(refresh, context);
   wrapper_->InitPrimaryDisplay(static_cast<int>(config.vsync_period_ns), config.x_pixels,
                                config.y_pixels);
 }
@@ -102,6 +103,8 @@ void IrisBridge::OnPower(int32_t mode, bool before) {
   }
   if (mode == kPowerModeOff) {
     config_allowed_ = true;
+    // A frame that was announced but never shown must not silence the ones after screen on.
+    announced_ = false;
   }
 }
 

@@ -52,7 +52,9 @@ class IrisBridge {
   explicit IrisBridge(pxlw::PxlwIrisWrapper *wrapper) : wrapper_(wrapper) {}
 
   // Primary display only, all of them.
-  void OnInit(const Config &config);
+  // The service calls refresh(context) from its own thread when it needs a new frame, for example
+  // to change the chip mode while the picture stands still.
+  void OnInit(const Config &config, void (*refresh)(void *), void *context);
   void OnPower(int32_t mode, bool before);
   void OnConfig(const Config &config);
   void OnColorMode(int32_t mode, int32_t intent);
@@ -61,7 +63,7 @@ class IrisBridge {
   // After the frame was handed to the panel.
   void OnPresented() { announced_ = false; }
 
-  // Reads the switch. The caller collects the layers only if this is true, or if Replaying().
+  // Reads the switch. The caller collects the layers only if this is true, or if Active().
   bool Wanted();
   // True until the layers were taken back after switching off.
   bool Active() const { return active_; }

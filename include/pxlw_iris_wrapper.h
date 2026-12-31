@@ -61,6 +61,9 @@ class PxlwIrisWrapper {
   static PxlwIrisWrapper *GetInstance();
   static int GetIrisDisplayType(int, int);
 
+  // Not virtual. Called on a thread of the service that wants a new frame.
+  void SetRefreshCB(void (*)(void *), void *);
+
   virtual ~PxlwIrisWrapper();                                                          // 0, 1
   virtual void SetAP2ndPowerCB(void (*)(void *, bool), void *);                        // 2
   virtual bool HasIris();                                                              // 3

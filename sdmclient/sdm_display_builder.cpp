@@ -483,7 +483,12 @@ int SDMDisplayBuilder::CreatePrimaryDisplay() {
           active_config = 0;
         }
         if (sdm_display->GetIrisConfig(active_config, &config)) {
-          iris->OnInit(config);
+          iris->OnInit(
+              config,
+              [](void *callbacks) {
+                static_cast<SDMCompositorCallbacks *>(callbacks)->OnRefresh(SDM_DISPLAY_PRIMARY);
+              },
+              callbacks_);
         }
       }
 #endif
