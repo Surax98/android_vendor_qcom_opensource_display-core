@@ -181,6 +181,10 @@ public:
   shared_ptr<Fence> GetReleaseFence();
 #ifdef SUPPORTS_PXLW_IRIS7
   void GetIrisLayer(IrisBridge::Layer *out_layer);
+  // Identity of the shown picture if this is a video, otherwise 0
+  uint64_t GetIrisVideo() const;
+  // True if nothing but the content of the layer has changed and it is ready to be shown.
+  bool CanWaitForVideo();
 #endif
   void SetReleaseFence(const shared_ptr<Fence> &release_fence);
   bool IsLayerCompatible() { return compatible_; }
@@ -214,6 +218,9 @@ private:
   bool color_transform_matrix_set_ = false;
   bool buffer_flipped_ = false;
   bool secure_ = false;
+#ifdef SUPPORTS_PXLW_IRIS7
+  bool camera_ = false;  // the buffer comes from the camera
+#endif
   bool compatible_ = false;
   bool ignore_sdr_histogram_md_ = false;
 #ifdef UDFPS_ZPOS

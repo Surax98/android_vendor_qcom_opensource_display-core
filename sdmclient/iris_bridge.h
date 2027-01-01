@@ -6,6 +6,8 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -68,8 +70,17 @@ class IrisBridge {
   // True until the layers were taken back after switching off.
   bool Active() const { return active_; }
   bool Announced() const { return announced_; }
-  // The chip is busy with a mode change: a new refresh rate has to wait. Never longer than 500 ms.
-  bool HoldConfigChange(int64_t now_ns);
+  // The chip interpolates or is changing its mode: a new refresh rate has to wait, or the chip and
+  // the panel lose each other. The service ends the interpolation when it hears of the new rate.
+  // video: a video is on the screen. out_refresh: whether to ask for the next frame.
+  bool HoldConfigChange(int64_t now_ns, bool video, bool *out_refresh);
+  // The chip takes every frame for a new picture of the video. A redraw that brings none makes it
+  // see no movement, and then a jump. True: leave this frame out, the next picture of the video
+  // brings the rest of the screen along. Asks for a frame by itself if none comes.
+  // video_buffer: identity of the picture of the video, 0 without a video.
+  bool HoldRedraw(int64_t now_ns, uint64_t video_buffer);
+  // A frame went to the panel.
+  void OnCommitted(int64_t now_ns, uint64_t video_buffer);
 
  private:
   static constexpr int kHandles = 4;
@@ -84,6 +95,8 @@ class IrisBridge {
   void SendConfig();
   void UpdateReady();
   void SendLayer(const Layer &layer, State *state, bool created);
+  void RefreshLater(int64_t delay_ns);
+  void RefreshThread();
 
   pxlw::PxlwIrisWrapper *wrapper_;
   std::mutex lock_;
@@ -97,7 +110,19 @@ class IrisBridge {
   std::atomic<bool> announced_{false};
   std::atomic<bool> config_allowed_{true};
   int64_t hold_since_ = 0;
-  bool hold_expired_ = false;
+  std::atomic<int64_t> busy_since_{0};  // when the service stopped allowing a new refresh rate
+
+  uint64_t video_buffer_ = 0;  // last one that was shown
+  int64_t video_time_ = 0;
+
+  void (*refresh_)(void *) = nullptr;
+  void *refresh_context_ = nullptr;
+  std::mutex refresh_lock_;
+  std::condition_variable refresh_cv_;
+  std::chrono::steady_clock::time_point refresh_at_;
+  bool refresh_wanted_ = false;
+  std::atomic<bool> refresh_wanted_hint_{false};  // spares OnCommitted() the lock
+  bool refresh_thread_ = false;
 };
 
 }  // namespace sdm

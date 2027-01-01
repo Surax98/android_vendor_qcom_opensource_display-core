@@ -160,6 +160,11 @@ private:
  uint32_t GetOptimalRefreshRate(bool one_updating_layer);
  virtual void HandleFrameCapture();
  bool CanSkipCommit();
+#ifdef SUPPORTS_PXLW_IRIS7
+ // A redraw without a new picture of the interpolated video, which has to wait for the next one
+ bool HoldIrisRedraw();
+ void NotifyIrisCommit();
+#endif
  DisplayError SetMixerResolution(uint32_t width, uint32_t height);
  DisplayError GetMixerResolution(uint32_t *width, uint32_t *height);
  DisplayError CommitStitchLayers();

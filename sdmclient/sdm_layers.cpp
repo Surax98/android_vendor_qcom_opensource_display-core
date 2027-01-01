@@ -219,6 +219,9 @@ DisplayError SDMLayer::SetLayerBuffer(const SnapHandle *handle,
 
   secure_ = (handle_flags & BufferUsage::PROTECTED);
   bool secure_camera = secure_ && (handle_flags & BufferUsage::CAMERA_OUTPUT);
+#ifdef SUPPORTS_PXLW_IRIS7
+  camera_ = (handle_flags & BufferUsage::CAMERA_OUTPUT);
+#endif
   bool secure_display = (handle_flags & BufferUsage::QTI_PRIVATE_SECURE_DISPLAY);
   if (secure_ != layer_buffer->flags.secure ||
       secure_camera != layer_buffer->flags.secure_camera ||
@@ -1112,6 +1115,12 @@ void SDMLayer::GetIrisLayer(IrisBridge::Layer *out_layer) {
     return;
   }
 
+  if (camera_) {
+    // A preview has the format of a video, and the service would take it for one.
+    out_layer->kind = IrisBridge::Kind::kNormal;
+    return;
+  }
+
   out_layer->buffer_id = buffer.buffer_id;
   out_layer->width = INT32(buffer.width);
   out_layer->height = INT32(buffer.height);
@@ -1119,6 +1128,23 @@ void SDMLayer::GetIrisLayer(IrisBridge::Layer *out_layer) {
   out_layer->unaligned_height = INT32(buffer.unaligned_height);
   out_layer->format = GetIrisFormat(buffer.format);
   out_layer->kind = buffer.flags.video ? IrisBridge::Kind::kVideo : IrisBridge::Kind::kNormal;
+}
+
+uint64_t SDMLayer::GetIrisVideo() const {
+  return layer_->input_buffer.flags.video && !camera_ ? layer_->input_buffer.buffer_id : 0;
+}
+
+bool SDMLayer::CanWaitForVideo() {
+  auto updates = layer_->update_mask;
+  updates.reset(kSurfaceDamage);
+  updates.reset(kSurfaceInvalidate);
+  if (geometry_changes_ || updates.any() || single_buffer_ ||
+      GetClientRequestedCompositionType() != GetDeviceSelectedCompositionType()) {
+    return false;
+  }
+  // The frame that is left out takes the fence with it, and the next one may show the same buffer.
+  const auto &fence = layer_->input_buffer.acquire_fence;
+  return !fence || Fence::Wait(fence, 8 /* ms */) == kErrorNone;
 }
 #endif
 

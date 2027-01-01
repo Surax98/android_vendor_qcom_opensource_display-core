@@ -3288,6 +3288,17 @@ void SDMDisplay::NotifyIrisConfig(Config config) {
   }
 }
 
+uint64_t SDMDisplay::GetIrisVideo() {
+  uint64_t video = 0;
+  for (auto sdm_layer : sdm_layer_stack_->layer_set_) {
+    // More than one video: a new picture of any of them counts.
+    if (uint64_t id = sdm_layer->GetIrisVideo()) {
+      video = video * 31 + id;
+    }
+  }
+  return video;
+}
+
 void SDMDisplay::GetIrisLayers(std::vector<IrisBridge::Layer> *out_layers) {
   out_layers->clear();
   if (current_power_mode_ != SDMPowerMode::POWER_MODE_ON) {
@@ -3309,9 +3320,12 @@ void SDMDisplay::ProcessActiveConfigChange() {
 #ifdef SUPPORTS_PXLW_IRIS7
   if (id_ == SDM_DISPLAY_PRIMARY) {
     auto *iris = IrisBridge::Get();
-    if (iris && iris->HoldConfigChange(now)) {
+    bool refresh = false;
+    if (iris && iris->HoldConfigChange(now, GetIrisVideo() != 0, &refresh)) {
       // Try again with the next frame
-      callbacks_->OnRefresh(id_);
+      if (refresh) {
+        callbacks_->OnRefresh(id_);
+      }
       return;
     }
   }

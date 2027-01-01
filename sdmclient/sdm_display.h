@@ -726,6 +726,7 @@ public:
   SDMLayerStack *sdm_layer_stack_ = nullptr;
 #ifdef SUPPORTS_PXLW_IRIS7
   void NotifyIrisConfig(Config config);
+  uint64_t GetIrisVideo();
 #endif
   bool prepare_phase_ = false;
   uint64_t scheduled_dynamic_dsi_clk_ = 0;

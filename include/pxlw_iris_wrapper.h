@@ -53,7 +53,36 @@ static_assert(offsetof(IrisHandle, width) == 0x1c);
 static_assert(offsetof(IrisHandle, format) == 0x2c);
 static_assert(offsetof(IrisHandle, buffer_type) == 0x30);
 
-struct IrisConfigInfo { uint32_t info[24]; };  // 0x60 bytes, returned through x8
+// A hidl_vec<int32_t>. The library hands over its memory with the reply.
+struct IrisList {
+  int32_t *data;
+  uint32_t size;
+  bool owned;
+
+  IrisList() : data(nullptr), size(0), owned(false) {}
+  ~IrisList() {
+    if (owned) {
+      delete[] data;
+    }
+  }
+  IrisList(const IrisList &) = delete;
+  IrisList &operator=(const IrisList &) = delete;
+};
+static_assert(sizeof(IrisList) == 0x10);
+
+// IrisFixedConfig of the service, returned through x8
+struct IrisConfigInfo {
+  int32_t hdr_mode;
+  IrisList luminance;
+  int32_t reserved[14];
+  IrisList state;  // see below
+
+  // First value of the state list: 0 while the chip interpolates or changes its mode. The service
+  // sets it before PresentDisplay() returns, also when its own thread does the work.
+  bool TimingSwitchAllowed() const { return !state.size || state.data[0]; }
+};
+static_assert(offsetof(IrisConfigInfo, luminance) == 0x8);
+static_assert(offsetof(IrisConfigInfo, state) == 0x50);
 static_assert(sizeof(IrisConfigInfo) == 0x60);
 
 class PxlwIrisWrapper {

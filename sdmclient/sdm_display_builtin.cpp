@@ -290,8 +290,21 @@ DisplayError SDMDisplayBuiltIn::PreValidateDisplay(bool *exit_validate) {
 DisplayError SDMDisplayBuiltIn::CommitLayerStack() {
   SetDynamicDSIClock();
 
+#ifdef SUPPORTS_PXLW_IRIS7
+  // Before CanSkipCommit(), which forgets what has changed.
+  const bool hold = validate_done_ && HoldIrisRedraw();
+  skip_commit_ = CanSkipCommit() || hold;
+  DisplayError error = SDMDisplay::CommitLayerStack();
+  if (hold) {
+    // The next frame has to bring what this one would have changed.
+    DisablePartialUpdateOneFrame();
+  } else if (error == kErrorNone && !skip_commit_) {
+    NotifyIrisCommit();
+  }
+#else
   skip_commit_ = CanSkipCommit();
   DisplayError error = SDMDisplay::CommitLayerStack();
+#endif
 
   if (commit_counter_) {
     commit_counter_ = false;
@@ -300,6 +313,46 @@ DisplayError SDMDisplayBuiltIn::CommitLayerStack() {
 
   return error;
 }
+
+#ifdef SUPPORTS_PXLW_IRIS7
+bool SDMDisplayBuiltIn::HoldIrisRedraw() {
+  auto *iris = id_ == SDM_DISPLAY_PRIMARY ? IrisBridge::Get() : nullptr;
+  if (!iris || !iris->Active()) {
+    return false;
+  }
+  if (current_power_mode_ != SDMPowerMode::POWER_MODE_ON || display_paused_ || flush_ ||
+      shutdown_pending_ || !IsFirstCommitDone() || layer_stack_invalid_ || pending_commit_ ||
+      geometry_changes_ || sdm_layer_stack_->geometry_changes_ ||
+      sdm_layer_stack_->layer_set_.empty() || client_target_->GetGeometryChanges()) {
+    return false;
+  }
+  {
+    std::unique_lock<std::mutex> lock(cwb_mutex_);
+    if (!cwb_buffer_map_.empty()) {
+      return false;
+    }
+  }
+  // Ask the bridge last but for the fences: waiting for them is only worth it if the frame waits.
+  const auto now = callbacks_->SystemTime(SYSTEM_TIME_MONOTONIC);
+  if (!iris->HoldRedraw(now, GetIrisVideo())) {
+    return false;
+  }
+  for (auto sdm_layer : sdm_layer_stack_->layer_set_) {
+    if (!sdm_layer->CanWaitForVideo()) {
+      return false;
+    }
+  }
+  const auto &target_fence = client_target_->GetSDMLayer()->input_buffer.acquire_fence;
+  return !target_fence || Fence::Wait(target_fence, 8 /* ms */) == kErrorNone;
+}
+
+void SDMDisplayBuiltIn::NotifyIrisCommit() {
+  auto *iris = id_ == SDM_DISPLAY_PRIMARY ? IrisBridge::Get() : nullptr;
+  if (iris && iris->Active()) {
+    iris->OnCommitted(callbacks_->SystemTime(SYSTEM_TIME_MONOTONIC), GetIrisVideo());
+  }
+}
+#endif
 
 bool SDMDisplayBuiltIn::CanSkipCommit() {
   if (layer_stack_invalid_) {
@@ -1609,10 +1662,26 @@ DisplayError SDMDisplayBuiltIn::CommitOrPrepare(
 
   SetDynamicDSIClock();
 
+#ifdef SUPPORTS_PXLW_IRIS7
+  // This call may send the frame right away: hold it here. Otherwise CommitLayerStack() does.
+  if (!validate_only && HoldIrisRedraw()) {
+    *needs_commit = false;
+    PostCommitLayerStack(out_retire_fence);
+    // The next frame has to bring what this one would have changed.
+    DisablePartialUpdateOneFrame();
+    return PostPrepareLayerStack(out_num_types, out_num_requests);
+  }
+#endif
+
   prepare_phase_ = true;
   auto status = SDMDisplay::CommitOrPrepare(validate_only, out_retire_fence,
                                             out_num_types, out_num_requests,
                                             needs_commit);
+#ifdef SUPPORTS_PXLW_IRIS7
+  if (status == kErrorNone && !(*needs_commit)) {
+    NotifyIrisCommit();
+  }
+#endif
 
   if (perf_hint_large_comp_cycle_) {
     bool needs_hint = NeedsLargeCompPerfHint();
