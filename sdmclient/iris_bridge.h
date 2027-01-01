@@ -80,7 +80,7 @@ class IrisBridge {
     pxlw::IrisHandle handles[kHandles];
   };
 
-  static int32_t Mark(const Layer &layer);
+  int32_t Mark(const Layer &layer) const;
   void SendConfig();
   void SendLayer(const Layer &layer, State *state, bool created);
 
@@ -89,6 +89,7 @@ class IrisBridge {
   Config config_;
   bool config_valid_ = false;
   std::map<int64_t, State> layers_;
+  bool landscape_ = false;  // a video is shown across the panel
   std::atomic<bool> active_{false};
   std::atomic<bool> announced_{false};
   std::atomic<bool> config_allowed_{true};

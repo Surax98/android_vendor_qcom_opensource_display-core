@@ -132,14 +132,16 @@ void IrisBridge::OnConfig(const Config &config) {
   }
 }
 
-int32_t IrisBridge::Mark(const Layer &layer) {
+int32_t IrisBridge::Mark(const Layer &layer) const {
+  // The service takes the orientation from the last layer, whatever that is: mark them all.
+  const int32_t orientation = landscape_ ? kMarkLandscape : 0;
   switch (layer.kind) {
     case Kind::kVideo:
-      return kMarkVideo | ((layer.transform & kTransformRot90) ? kMarkLandscape : 0);
+      return orientation | kMarkVideo;
     case Kind::kDim:
-      return kMarkDim;
+      return orientation | kMarkDim;
     default:
-      return kMarkNormal;
+      return orientation | kMarkNormal;
   }
 }
 
@@ -236,6 +238,10 @@ void IrisBridge::OnFrame(const std::vector<Layer> &layers) {
       wrapper_->DestroyLayer(kPrimary, static_cast<long>(it->first));
       it = layers_.erase(it);
     }
+  }
+  landscape_ = false;
+  for (const auto &layer : layers) {
+    landscape_ |= layer.kind == Kind::kVideo && (layer.transform & kTransformRot90);
   }
   for (const auto &layer : layers) {
     auto [it, created] = layers_.try_emplace(layer.id);
