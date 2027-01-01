@@ -27,6 +27,8 @@ constexpr int64_t kMs = 1000 * 1000LL;
 constexpr int64_t kHoldTimeoutNs = 2000 * kMs;
 // The chip needs frames to start the interpolation.
 constexpr int64_t kSettleNs = 500 * kMs;
+// Every frame passes for this long after a window has moved. The service waits 100 ms for the chip.
+constexpr int64_t kMovesNs = 200 * kMs;
 // Longest wait of a redraw, a bit more than one picture of a slow video.
 constexpr int64_t kRedrawNs = 70 * kMs;
 
@@ -314,7 +316,7 @@ bool IrisBridge::HoldRedraw(int64_t now_ns, uint64_t video_buffer) {
   if (!active_ || config_allowed_ || !busy_since || now_ns - busy_since < kSettleNs) {
     return false;
   }
-  if (!video_buffer || video_buffer != video_buffer_) {
+  if (!video_buffer || video_buffer != video_buffer_ || now_ns - moves_time_ < kMovesNs) {
     return false;
   }
   const int64_t left = video_time_ + kRedrawNs - now_ns;

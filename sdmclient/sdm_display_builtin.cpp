@@ -322,8 +322,22 @@ bool SDMDisplayBuiltIn::HoldIrisRedraw() {
   }
   if (current_power_mode_ != SDMPowerMode::POWER_MODE_ON || display_paused_ || flush_ ||
       shutdown_pending_ || !IsFirstCommitDone() || layer_stack_invalid_ || pending_commit_ ||
-      geometry_changes_ || sdm_layer_stack_->geometry_changes_ ||
-      sdm_layer_stack_->layer_set_.empty() || client_target_->GetGeometryChanges()) {
+      sdm_layer_stack_->layer_set_.empty()) {
+    return false;
+  }
+  const auto now = callbacks_->SystemTime(SYSTEM_TIME_MONOTONIC);
+  // Never hold a frame the GPU has composed. The retire fence of a commit signals with the next one
+  // (retire_fence_offset), and the client target that it releases is drawn again for that one: a
+  // held frame in between would make the commit wait for the GPU and the GPU for the commit.
+  bool moving = has_client_composition_ || geometry_changes_ ||
+                sdm_layer_stack_->geometry_changes_ || client_target_->GetGeometryChanges();
+  for (auto sdm_layer : sdm_layer_stack_->layer_set_) {
+    moving |= sdm_layer->GetGeometryChanges() ||
+              sdm_layer->GetClientRequestedCompositionType() == SDMCompositionType::COMP_CLIENT ||
+              sdm_layer->GetDeviceSelectedCompositionType() == SDMCompositionType::COMP_CLIENT;
+  }
+  if (moving) {
+    iris->OnScreenMoves(now);
     return false;
   }
   {
@@ -333,7 +347,6 @@ bool SDMDisplayBuiltIn::HoldIrisRedraw() {
     }
   }
   // Ask the bridge last but for the fences: waiting for them is only worth it if the frame waits.
-  const auto now = callbacks_->SystemTime(SYSTEM_TIME_MONOTONIC);
   if (!iris->HoldRedraw(now, GetIrisVideo())) {
     return false;
   }
@@ -342,8 +355,7 @@ bool SDMDisplayBuiltIn::HoldIrisRedraw() {
       return false;
     }
   }
-  const auto &target_fence = client_target_->GetSDMLayer()->input_buffer.acquire_fence;
-  return !target_fence || Fence::Wait(target_fence, 8 /* ms */) == kErrorNone;
+  return true;
 }
 
 void SDMDisplayBuiltIn::NotifyIrisCommit() {

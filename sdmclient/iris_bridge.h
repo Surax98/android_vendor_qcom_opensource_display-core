@@ -79,6 +79,9 @@ class IrisBridge {
   // brings the rest of the screen along. Asks for a frame by itself if none comes.
   // video_buffer: identity of the picture of the video, 0 without a video.
   bool HoldRedraw(int64_t now_ns, uint64_t video_buffer);
+  // A window moves or the GPU composes: let every frame through for a while. The service may be
+  // ending the interpolation, and the chip needs frames for that.
+  void OnScreenMoves(int64_t now_ns) { moves_time_ = now_ns; }
   // A frame went to the panel.
   void OnCommitted(int64_t now_ns, uint64_t video_buffer);
 
@@ -114,6 +117,7 @@ class IrisBridge {
 
   uint64_t video_buffer_ = 0;  // last one that was shown
   int64_t video_time_ = 0;
+  int64_t moves_time_ = 0;
 
   void (*refresh_)(void *) = nullptr;
   void *refresh_context_ = nullptr;

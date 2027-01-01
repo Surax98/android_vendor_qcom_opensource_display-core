@@ -3291,10 +3291,9 @@ void SDMDisplay::NotifyIrisConfig(Config config) {
 uint64_t SDMDisplay::GetIrisVideo() {
   uint64_t video = 0;
   for (auto sdm_layer : sdm_layer_stack_->layer_set_) {
-    // More than one video: a new picture of any of them counts.
-    if (uint64_t id = sdm_layer->GetIrisVideo()) {
-      video = video * 31 + id;
-    }
+    // More than one video: a new picture of any of them counts. No arithmetic here: this library
+    // is built with the integer overflow check, which aborts.
+    video ^= sdm_layer->GetIrisVideo();
   }
   return video;
 }
