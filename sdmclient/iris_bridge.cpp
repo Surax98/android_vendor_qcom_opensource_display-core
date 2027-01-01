@@ -24,6 +24,8 @@ constexpr int kPrimaryType = 0;
 constexpr int64_t kHoldTimeoutNs = 500 * 1000 * 1000LL;
 
 constexpr char kMemcProperty[] = "persist.vendor.display.iris_memc";
+// Tells init when to (re)start the interpolation, see iris_memc.rc.
+constexpr char kReadyProperty[] = "vendor.display.iris_ready";
 
 // Mark of a layer, in place of the one the stock SurfaceFlinger sends as metadata.
 constexpr int32_t kMarkKey = 0x400;
@@ -36,6 +38,7 @@ constexpr int32_t kTransformRot90 = 4;
 constexpr int32_t kHandleMagic = 0x676d736d;
 constexpr int32_t kBufferTypeVideo = 1;
 constexpr int32_t kPowerModeOff = 0;
+constexpr int32_t kPowerModeOn = 2;
 
 bool SameRect(const IrisRect &a, const IrisRect &b) {
   return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom;
@@ -105,6 +108,17 @@ void IrisBridge::OnPower(int32_t mode, bool before) {
     config_allowed_ = true;
     // A frame that was announced but never shown must not silence the ones after screen on.
     announced_ = false;
+  }
+  // The service forgets the interpolation whenever the display goes off.
+  display_on_ = mode == kPowerModeOn && !before;
+  UpdateReady();
+}
+
+void IrisBridge::UpdateReady() {
+  const bool ready = active_ && display_on_;
+  if (ready != ready_) {
+    ready_ = ready;
+    __system_property_set(kReadyProperty, ready ? "1" : "0");
   }
 }
 
@@ -211,6 +225,7 @@ void IrisBridge::OnFrame(const std::vector<Layer> &layers) {
     wrapper_->PresentDisplay(kPrimary);
     active_ = false;
     config_allowed_ = true;
+    UpdateReady();
     DLOGI("Chip functions off");
     return;
   }
@@ -222,6 +237,7 @@ void IrisBridge::OnFrame(const std::vector<Layer> &layers) {
     DLOGI("Chip functions on, %u Hz", config_.fps);
     active_ = true;
     SendConfig();
+    UpdateReady();
   }
 
   for (auto it = layers_.begin(); it != layers_.end();) {

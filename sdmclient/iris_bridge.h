@@ -82,6 +82,7 @@ class IrisBridge {
 
   int32_t Mark(const Layer &layer) const;
   void SendConfig();
+  void UpdateReady();
   void SendLayer(const Layer &layer, State *state, bool created);
 
   pxlw::PxlwIrisWrapper *wrapper_;
@@ -90,6 +91,8 @@ class IrisBridge {
   bool config_valid_ = false;
   std::map<int64_t, State> layers_;
   bool landscape_ = false;  // a video is shown across the panel
+  bool display_on_ = false;
+  bool ready_ = false;
   std::atomic<bool> active_{false};
   std::atomic<bool> announced_{false};
   std::atomic<bool> config_allowed_{true};
